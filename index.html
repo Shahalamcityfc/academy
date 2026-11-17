@@ -12,8 +12,8 @@
    - Database: reads/writes the production Firestore root 'saca' automatically when served from apms.shahalamcityfc.com
      or shahalamcityfc.github.io; STG hosts keep using 'saca_stg'. Nothing to configure per host.
    - REQUIRED ONE-TIME after deploy: open the app as admin and press Assessment Criteria → "Initialize / Reset Criteria"
-     once on prod — criteria were only ever seeded in staging, so the live DB starts without them and report cards will
-     not render until they are seeded.
+     once on prod — the live DB starts empty and report cards will not render until seeded. The seed now contains the
+     approved Head of Development criteria (identical to STG), so Initialize produces the correct set, not placeholders.
    - Firestore Auth + security rules remain DEFERRED (unchanged posture from v1.13.1): admin password + shared coach
      code + parent IC lookup are casual gates, not enforced access control.
   v1.17.0 (2026-11-17)
@@ -82,12 +82,12 @@
     Reset Criteria, the Criteria Editor's Save button, viewer labels ("Goalkeeper criteria"), the alerts, the assessment
     form line and the report card profile box. Internal names and the Firestore `rubrics/items` path are untouched, so
     existing criteria and saved assessment snapshots keep loading unchanged
-  - Assessment criteria replaced with the Head of Development's set (2026-11-17): 67 attributes in 8 categories for
-    Outfield at 12.5% each. Goalkeeper runs the SAME 8 categories in the SAME order with Goalkeeping Skills added on
-    top — 55 attributes in 9 at 28% + 8 x 9%. Its football-side attributes come from the GK sheet (Aerial Claim &
-    Punch, Save Quality, Receiving (Backpass) …); Discipline & Responsibility and Learning & Development Mindset
-    follow the outfield list. Outfield weights are placeholders until he supplies the numbers — edit them in
-    Assessment Criteria, no code change needed. A fresh month's card is 2 pages; saved months keep their snapshot.
+  - Assessment criteria = the Head of Development's approved set, baked into RUBRIC_SEED (v2.0.0). Outfield: 67 attributes
+    in 8 categories weighted 15/15/15/15/10/10/10/10 (sums to 100%). Goalkeeper: 60 attributes in 9 categories —
+    Goalkeeping Skills + Technical + Tactical + Physical at 12.5% each, then Game Performance / Attitude & Mentality /
+    Discipline & Responsibility / Teamwork & Social Behaviour / Learning & Development Mindset at 10% each (sums to 100%).
+    The seed now mirrors exactly what was validated in STG, so "Initialize / Reset Criteria" reproduces the approved set.
+    Editable later in Assessment Criteria, no code change needed. A fresh month's card is 2 pages; saved months keep their snapshot.
   - Batch report cards: "Download All Report Cards (this group)" in Reports → Player Report Card renders one PDF per
     active player in the group that already has a saved assessment for the chosen month. Deliberately NOT merged into
     one file — a parent must never receive a PDF containing another child's results. Players with no assessment yet are
@@ -1296,172 +1296,643 @@ async function loadByAgeView() {
 
 // ---- Assessment rubrics (Phase 2) ----
 const RUBRIC_SEED = {
-  outfield: {
-    key: 'outfield',
-    label: 'Outfield',
-    categories: [
-      { key: 'technical', name: 'Technical Skills', weight: 12.5, skills: [
-        { key: 'technical_ball_control', name: 'Ball Control' },
-        { key: 'technical_first_touch', name: 'First Touch' },
-        { key: 'technical_passing', name: 'Passing' },
-        { key: 'technical_receiving', name: 'Receiving' },
-        { key: 'technical_dribbling', name: 'Dribbling' },
-        { key: 'technical_ball_mastery', name: 'Ball Mastery' },
-        { key: 'technical_shooting', name: 'Shooting' },
-        { key: 'technical_finishing', name: 'Finishing' },
-        { key: 'technical_heading', name: 'Heading' },
-        { key: 'technical_1v1_attacking', name: '1v1 Attacking' },
-        { key: 'technical_1v1_defending', name: '1v1 Defending' },
-        { key: 'technical_crossing', name: 'Crossing' }
-      ]},
-      { key: 'tactical', name: 'Tactical Understanding', weight: 12.5, skills: [
-        { key: 'tactical_positioning', name: 'Positioning' },
-        { key: 'tactical_spatial_awareness', name: 'Spatial Awareness' },
-        { key: 'tactical_decision_making', name: 'Decision Making' },
-        { key: 'tactical_game_awareness', name: 'Game Awareness' },
-        { key: 'tactical_movement_off_the_ball', name: 'Movement Off the Ball' },
-        { key: 'tactical_attacking_awareness', name: 'Attacking Awareness' },
-        { key: 'tactical_defensive_awareness', name: 'Defensive Awareness' },
-        { key: 'tactical_transition', name: 'Transition' },
-        { key: 'tactical_support_play', name: 'Support Play' },
-        { key: 'tactical_team_shape', name: 'Team Shape' }
-      ]},
-      { key: 'physical', name: 'Physical Attributes', weight: 12.5, skills: [
-        { key: 'physical_speed', name: 'Speed' },
-        { key: 'physical_acceleration', name: 'Acceleration' },
-        { key: 'physical_agility', name: 'Agility' },
-        { key: 'physical_balance', name: 'Balance' },
-        { key: 'physical_coordination', name: 'Coordination' },
-        { key: 'physical_strength', name: 'Strength' },
-        { key: 'physical_endurance', name: 'Endurance' },
-        { key: 'physical_flexibility', name: 'Flexibility' }
-      ]},
-      { key: 'performance', name: 'Game Performance', weight: 12.5, skills: [
-        { key: 'performance_consistency', name: 'Consistency' },
-        { key: 'performance_match_impact', name: 'Match Impact' },
-        { key: 'performance_creativity', name: 'Creativity' },
-        { key: 'performance_confidence_on_the_ball', name: 'Confidence on the Ball' },
-        { key: 'performance_work_rate', name: 'Work Rate' },
-        { key: 'performance_adaptability', name: 'Adaptability' }
-      ]},
-      { key: 'attitude', name: 'Attitude & Mentality', weight: 12.5, skills: [
-        { key: 'attitude_positive_attitude', name: 'Positive Attitude' },
-        { key: 'attitude_self_confidence', name: 'Self-Confidence' },
-        { key: 'attitude_determination', name: 'Determination' },
-        { key: 'attitude_resilience', name: 'Resilience' },
-        { key: 'attitude_willingness_to_learn', name: 'Willingness to Learn' },
-        { key: 'attitude_self_motivation', name: 'Self-Motivation' },
-        { key: 'attitude_competitiveness', name: 'Competitiveness' },
-        { key: 'attitude_focus_and_concentration', name: 'Focus & Concentration' }
-      ]},
-      { key: 'discipline', name: 'Discipline & Responsibility', weight: 12.5, skills: [
-        { key: 'discipline_punctuality', name: 'Punctuality' },
-        { key: 'discipline_attendance', name: 'Attendance' },
-        { key: 'discipline_training_discipline', name: 'Training Discipline' },
-        { key: 'discipline_respect_for_coaches', name: 'Respect for Coaches' },
-        { key: 'discipline_respect_for_teammates', name: 'Respect for Teammates' },
-        { key: 'discipline_respect_for_opponents', name: 'Respect for Opponents' },
-        { key: 'discipline_respect_for_officials', name: 'Respect for Officials' },
-        { key: 'discipline_personal_responsibility', name: 'Personal Responsibility' },
-        { key: 'discipline_commitment', name: 'Commitment' }
-      ]},
-      { key: 'teamwork', name: 'Teamwork & Social Behaviour', weight: 12.5, skills: [
-        { key: 'teamwork_teamwork', name: 'Teamwork' },
-        { key: 'teamwork_communication', name: 'Communication' },
-        { key: 'teamwork_cooperation', name: 'Cooperation' },
-        { key: 'teamwork_leadership', name: 'Leadership' },
-        { key: 'teamwork_sportsmanship', name: 'Sportsmanship' },
-        { key: 'teamwork_emotional_control', name: 'Emotional Control' },
-        { key: 'teamwork_encouragement', name: 'Encouragement' },
-        { key: 'teamwork_team_spirit', name: 'Team Spirit' }
-      ]},
-      { key: 'mindset', name: 'Learning & Development Mindset', weight: 12.5, skills: [
-        { key: 'mindset_coachability', name: 'Coachability' },
-        { key: 'mindset_improvement', name: 'Improvement' },
-        { key: 'mindset_self_reflection', name: 'Self-Reflection' },
-        { key: 'mindset_initiative', name: 'Initiative' },
-        { key: 'mindset_goal_setting', name: 'Goal Setting' },
-        { key: 'mindset_independence', name: 'Independence' }
-      ]}
+  "outfield": {
+    "key": "outfield",
+    "label": "Outfield",
+    "categories": [
+      {
+        "key": "technical",
+        "name": "Technical Skills",
+        "weight": 15,
+        "skills": [
+          {
+            "key": "technical_ball_control",
+            "name": "Ball Control"
+          },
+          {
+            "key": "technical_first_touch",
+            "name": "First Touch"
+          },
+          {
+            "key": "technical_passing",
+            "name": "Passing"
+          },
+          {
+            "key": "technical_receiving",
+            "name": "Receiving"
+          },
+          {
+            "key": "technical_dribbling",
+            "name": "Dribbling"
+          },
+          {
+            "key": "technical_ball_mastery",
+            "name": "Ball Mastery"
+          },
+          {
+            "key": "technical_shooting",
+            "name": "Shooting"
+          },
+          {
+            "key": "technical_finishing",
+            "name": "Finishing"
+          },
+          {
+            "key": "technical_heading",
+            "name": "Heading"
+          },
+          {
+            "key": "technical_1v1_attacking",
+            "name": "1v1 Attacking"
+          },
+          {
+            "key": "technical_1v1_defending",
+            "name": "1v1 Defending"
+          },
+          {
+            "key": "technical_crossing",
+            "name": "Crossing"
+          }
+        ]
+      },
+      {
+        "key": "tactical",
+        "name": "Tactical Understanding",
+        "weight": 15,
+        "skills": [
+          {
+            "key": "tactical_positioning",
+            "name": "Positioning"
+          },
+          {
+            "key": "tactical_spatial_awareness",
+            "name": "Spatial Awareness"
+          },
+          {
+            "key": "tactical_decision_making",
+            "name": "Decision Making"
+          },
+          {
+            "key": "tactical_game_awareness",
+            "name": "Game Awareness"
+          },
+          {
+            "key": "tactical_movement_off_the_ball",
+            "name": "Movement Off the Ball"
+          },
+          {
+            "key": "tactical_attacking_awareness",
+            "name": "Attacking Awareness"
+          },
+          {
+            "key": "tactical_defensive_awareness",
+            "name": "Defensive Awareness"
+          },
+          {
+            "key": "tactical_transition",
+            "name": "Transition"
+          },
+          {
+            "key": "tactical_support_play",
+            "name": "Support Play"
+          },
+          {
+            "key": "tactical_team_shape",
+            "name": "Team Shape"
+          }
+        ]
+      },
+      {
+        "key": "physical",
+        "name": "Physical Attributes",
+        "weight": 15,
+        "skills": [
+          {
+            "key": "physical_speed",
+            "name": "Speed"
+          },
+          {
+            "key": "physical_acceleration",
+            "name": "Acceleration"
+          },
+          {
+            "key": "physical_agility",
+            "name": "Agility"
+          },
+          {
+            "key": "physical_balance",
+            "name": "Balance"
+          },
+          {
+            "key": "physical_coordination",
+            "name": "Coordination"
+          },
+          {
+            "key": "physical_strength",
+            "name": "Strength"
+          },
+          {
+            "key": "physical_endurance",
+            "name": "Endurance"
+          },
+          {
+            "key": "physical_flexibility",
+            "name": "Flexibility"
+          }
+        ]
+      },
+      {
+        "key": "performance",
+        "name": "Game Performance",
+        "weight": 15,
+        "skills": [
+          {
+            "key": "performance_consistency",
+            "name": "Consistency"
+          },
+          {
+            "key": "performance_match_impact",
+            "name": "Match Impact"
+          },
+          {
+            "key": "performance_creativity",
+            "name": "Creativity"
+          },
+          {
+            "key": "performance_confidence_on_the_ball",
+            "name": "Confidence on the Ball"
+          },
+          {
+            "key": "performance_work_rate",
+            "name": "Work Rate"
+          },
+          {
+            "key": "performance_adaptability",
+            "name": "Adaptability"
+          }
+        ]
+      },
+      {
+        "key": "attitude",
+        "name": "Attitude & Mentality",
+        "weight": 10,
+        "skills": [
+          {
+            "key": "attitude_positive_attitude",
+            "name": "Positive Attitude"
+          },
+          {
+            "key": "attitude_self_confidence",
+            "name": "Self-Confidence"
+          },
+          {
+            "key": "attitude_determination",
+            "name": "Determination"
+          },
+          {
+            "key": "attitude_resilience",
+            "name": "Resilience"
+          },
+          {
+            "key": "attitude_willingness_to_learn",
+            "name": "Willingness to Learn"
+          },
+          {
+            "key": "attitude_self_motivation",
+            "name": "Self-Motivation"
+          },
+          {
+            "key": "attitude_competitiveness",
+            "name": "Competitiveness"
+          },
+          {
+            "key": "attitude_focus_and_concentration",
+            "name": "Focus & Concentration"
+          }
+        ]
+      },
+      {
+        "key": "discipline",
+        "name": "Discipline & Responsibility",
+        "weight": 10,
+        "skills": [
+          {
+            "key": "discipline_punctuality",
+            "name": "Punctuality"
+          },
+          {
+            "key": "discipline_attendance",
+            "name": "Attendance"
+          },
+          {
+            "key": "discipline_training_discipline",
+            "name": "Training Discipline"
+          },
+          {
+            "key": "discipline_respect_for_coaches",
+            "name": "Respect for Coaches"
+          },
+          {
+            "key": "discipline_respect_for_teammates",
+            "name": "Respect for Teammates"
+          },
+          {
+            "key": "discipline_respect_for_opponents",
+            "name": "Respect for Opponents"
+          },
+          {
+            "key": "discipline_respect_for_officials",
+            "name": "Respect for Officials"
+          },
+          {
+            "key": "discipline_personal_responsibility",
+            "name": "Personal Responsibility"
+          },
+          {
+            "key": "discipline_commitment",
+            "name": "Commitment"
+          }
+        ]
+      },
+      {
+        "key": "teamwork",
+        "name": "Teamwork & Social Behaviour",
+        "weight": 10,
+        "skills": [
+          {
+            "key": "teamwork_teamwork",
+            "name": "Teamwork"
+          },
+          {
+            "key": "teamwork_communication",
+            "name": "Communication"
+          },
+          {
+            "key": "teamwork_cooperation",
+            "name": "Cooperation"
+          },
+          {
+            "key": "teamwork_leadership",
+            "name": "Leadership"
+          },
+          {
+            "key": "teamwork_sportsmanship",
+            "name": "Sportsmanship"
+          },
+          {
+            "key": "teamwork_emotional_control",
+            "name": "Emotional Control"
+          },
+          {
+            "key": "teamwork_encouragement",
+            "name": "Encouragement"
+          },
+          {
+            "key": "teamwork_team_spirit",
+            "name": "Team Spirit"
+          }
+        ]
+      },
+      {
+        "key": "mindset",
+        "name": "Learning & Development Mindset",
+        "weight": 10,
+        "skills": [
+          {
+            "key": "mindset_coachability",
+            "name": "Coachability"
+          },
+          {
+            "key": "mindset_improvement",
+            "name": "Improvement"
+          },
+          {
+            "key": "mindset_self_reflection",
+            "name": "Self-Reflection"
+          },
+          {
+            "key": "mindset_initiative",
+            "name": "Initiative"
+          },
+          {
+            "key": "mindset_goal_setting",
+            "name": "Goal Setting"
+          },
+          {
+            "key": "mindset_independence",
+            "name": "Independence"
+          }
+        ]
+      }
     ]
   },
-  gk: {
-    key: 'gk',
-    label: 'Goalkeeper',
-    categories: [
-      { key: 'gk_skills', name: 'Goalkeeping Skills', weight: 28, skills: [
-        { key: 'gk_skills_shot_stopping', name: 'Shot Stopping' },
-        { key: 'gk_skills_handling_and_catching', name: 'Handling & Catching' },
-        { key: 'gk_skills_diving_technique', name: 'Diving Technique' },
-        { key: 'gk_skills_positioning', name: 'Positioning' },
-        { key: 'gk_skills_1v1_defence', name: '1v1 Defence' },
-        { key: 'gk_skills_aerial_claim_and_punch', name: 'Aerial Claim & Punch' },
-        { key: 'gk_skills_recovery', name: 'Recovery' }
-      ]},
-      { key: 'technical', name: 'Technical Skills', weight: 9, skills: [
-        { key: 'technical_first_touch', name: 'First Touch' },
-        { key: 'technical_receiving_backpass', name: 'Receiving (Backpass)' },
-        { key: 'technical_short_passing', name: 'Short Passing' },
-        { key: 'technical_long_passing_goal_kick', name: 'Long Passing / Goal Kick' },
-        { key: 'technical_ball_control_under_pressure', name: 'Ball Control Under Pressure' }
-      ]},
-      { key: 'tactical', name: 'Tactical Understanding', weight: 9, skills: [
-        { key: 'tactical_game_awareness', name: 'Game Awareness' },
-        { key: 'tactical_decision_making', name: 'Decision Making' },
-        { key: 'tactical_spatial_awareness', name: 'Spatial Awareness' },
-        { key: 'tactical_defensive_organisation', name: 'Defensive Organisation' },
-        { key: 'tactical_transition_defence_to_attack', name: 'Transition (Defence to Attack)' }
-      ]},
-      { key: 'physical', name: 'Physical Attributes', weight: 9, skills: [
-        { key: 'physical_agility', name: 'Agility' },
-        { key: 'physical_acceleration', name: 'Acceleration' },
-        { key: 'physical_balance', name: 'Balance' },
-        { key: 'physical_coordination', name: 'Coordination' },
-        { key: 'physical_explosive_power', name: 'Explosive Power' },
-        { key: 'physical_flexibility', name: 'Flexibility' }
-      ]},
-      { key: 'performance', name: 'Game Performance', weight: 9, skills: [
-        { key: 'performance_consistency', name: 'Consistency' },
-        { key: 'performance_save_quality', name: 'Save Quality' },
-        { key: 'performance_rebound_control', name: 'Rebound Control' },
-        { key: 'performance_match_impact', name: 'Match Impact' },
-        { key: 'performance_composure', name: 'Composure' },
-        { key: 'performance_adaptability', name: 'Adaptability' }
-      ]},
-      { key: 'attitude', name: 'Attitude & Mentality', weight: 9, skills: [
-        { key: 'attitude_confidence', name: 'Confidence' },
-        { key: 'attitude_concentration', name: 'Concentration' },
-        { key: 'attitude_resilience', name: 'Resilience' },
-        { key: 'attitude_determination', name: 'Determination' },
-        { key: 'attitude_willingness_to_compete', name: 'Willingness to Compete' },
-        { key: 'attitude_response_after_mistake', name: 'Response After Mistake' }
-      ]},
-      { key: 'discipline', name: 'Discipline & Responsibility', weight: 9, skills: [
-        { key: 'discipline_punctuality', name: 'Punctuality' },
-        { key: 'discipline_attendance', name: 'Attendance' },
-        { key: 'discipline_training_discipline', name: 'Training Discipline' },
-        { key: 'discipline_respect_for_coaches', name: 'Respect for Coaches' },
-        { key: 'discipline_respect_for_teammates', name: 'Respect for Teammates' },
-        { key: 'discipline_respect_for_opponents', name: 'Respect for Opponents' },
-        { key: 'discipline_respect_for_officials', name: 'Respect for Officials' },
-        { key: 'discipline_personal_responsibility', name: 'Personal Responsibility' },
-        { key: 'discipline_commitment', name: 'Commitment' }
-      ]},
-      { key: 'teamwork', name: 'Teamwork & Social Behaviour', weight: 9, skills: [
-        { key: 'teamwork_vocal_command', name: 'Vocal Command' },
-        { key: 'teamwork_organising_the_defence', name: 'Organising the Defence' },
-        { key: 'teamwork_clear_and_timely_instructions', name: 'Clear & Timely Instructions' },
-        { key: 'teamwork_leadership', name: 'Leadership' },
-        { key: 'teamwork_cooperation', name: 'Cooperation' }
-      ]},
-      { key: 'mindset', name: 'Learning & Development Mindset', weight: 9, skills: [
-        { key: 'mindset_coachability', name: 'Coachability' },
-        { key: 'mindset_improvement', name: 'Improvement' },
-        { key: 'mindset_self_reflection', name: 'Self-Reflection' },
-        { key: 'mindset_initiative', name: 'Initiative' },
-        { key: 'mindset_goal_setting', name: 'Goal Setting' },
-        { key: 'mindset_independence', name: 'Independence' }
-      ]}
+  "gk": {
+    "key": "gk",
+    "label": "Goalkeeper",
+    "categories": [
+      {
+        "key": "gk_skills",
+        "name": "Goalkeeping Skills",
+        "weight": 12.5,
+        "skills": [
+          {
+            "key": "gk_skills_shot_stopping",
+            "name": "Shot Stopping"
+          },
+          {
+            "key": "gk_skills_handling_and_catching",
+            "name": "Handling & Catching"
+          },
+          {
+            "key": "gk_skills_diving_technique",
+            "name": "Diving Technique"
+          },
+          {
+            "key": "gk_skills_positioning",
+            "name": "Positioning"
+          },
+          {
+            "key": "gk_skills_1v1_defence",
+            "name": "1v1 Defence"
+          },
+          {
+            "key": "gk_skills_aerial_claim_and_punch",
+            "name": "Aerial Claim & Punch"
+          },
+          {
+            "key": "gk_skills_recovery",
+            "name": "Recovery"
+          }
+        ]
+      },
+      {
+        "key": "technical",
+        "name": "Technical Skills",
+        "weight": 12.5,
+        "skills": [
+          {
+            "key": "technical_first_touch",
+            "name": "First Touch"
+          },
+          {
+            "key": "technical_receiving_backpass",
+            "name": "Receiving (Backpass)"
+          },
+          {
+            "key": "technical_short_passing",
+            "name": "Short Passing"
+          },
+          {
+            "key": "technical_long_passing_goal_kick",
+            "name": "Long Passing / Goal Kick"
+          },
+          {
+            "key": "technical_ball_control_under_pressure",
+            "name": "Ball Control Under Pressure"
+          }
+        ]
+      },
+      {
+        "key": "tactical",
+        "name": "Tactical Understanding",
+        "weight": 12.5,
+        "skills": [
+          {
+            "key": "tactical_game_awareness",
+            "name": "Spatial Awareness"
+          },
+          {
+            "key": "tactical_decision_making",
+            "name": "Decision Making"
+          },
+          {
+            "key": "tactical_spatial_awareness",
+            "name": "Game Awareness"
+          },
+          {
+            "key": "tactical_defensive_organisation",
+            "name": "Defensive Organisation"
+          },
+          {
+            "key": "tactical_transition_defence_to_attack",
+            "name": "Transition (Defence to Attack)"
+          }
+        ]
+      },
+      {
+        "key": "physical",
+        "name": "Physical Attributes",
+        "weight": 12.5,
+        "skills": [
+          {
+            "key": "physical_agility",
+            "name": "Agility"
+          },
+          {
+            "key": "physical_acceleration",
+            "name": "Acceleration"
+          },
+          {
+            "key": "physical_balance",
+            "name": "Balance"
+          },
+          {
+            "key": "physical_coordination",
+            "name": "Coordination"
+          },
+          {
+            "key": "physical_explosive_power",
+            "name": "Explosive Power"
+          },
+          {
+            "key": "physical_flexibility",
+            "name": "Flexibility"
+          }
+        ]
+      },
+      {
+        "key": "performance",
+        "name": "Game Performance",
+        "weight": 10,
+        "skills": [
+          {
+            "key": "performance_consistency",
+            "name": "Consistency"
+          },
+          {
+            "key": "performance_save_quality",
+            "name": "Match Impact"
+          },
+          {
+            "key": "performance_rebound_control",
+            "name": "Save Quality"
+          },
+          {
+            "key": "performance_match_impact",
+            "name": "Confidence on the Ball"
+          },
+          {
+            "key": "performance_composure",
+            "name": "Composure"
+          },
+          {
+            "key": "performance_adaptability",
+            "name": "Adaptability"
+          }
+        ]
+      },
+      {
+        "key": "attitude",
+        "name": "Attitude & Mentality",
+        "weight": 10,
+        "skills": [
+          {
+            "key": "attitude_confidence",
+            "name": "Positive Attitude"
+          },
+          {
+            "key": "attitude_concentration",
+            "name": "Self-Confidence"
+          },
+          {
+            "key": "attitude_resilience",
+            "name": "Determination"
+          },
+          {
+            "key": "attitude_determination",
+            "name": "Resilience"
+          },
+          {
+            "key": "attitude_willingness_to_compete",
+            "name": "Willingness to Learn"
+          },
+          {
+            "key": "attitude_response_after_mistake",
+            "name": "Self-Motivation"
+          },
+          {
+            "key": "skill",
+            "name": "Competitiveness"
+          },
+          {
+            "key": "skill_2",
+            "name": "Focus & Concentration"
+          }
+        ]
+      },
+      {
+        "key": "discipline",
+        "name": "Discipline & Responsibility",
+        "weight": 10,
+        "skills": [
+          {
+            "key": "discipline_punctuality",
+            "name": "Punctuality"
+          },
+          {
+            "key": "discipline_attendance",
+            "name": "Attendance"
+          },
+          {
+            "key": "discipline_training_discipline",
+            "name": "Training Discipline"
+          },
+          {
+            "key": "discipline_respect_for_coaches",
+            "name": "Respect for Coaches"
+          },
+          {
+            "key": "discipline_respect_for_teammates",
+            "name": "Respect for Teammates"
+          },
+          {
+            "key": "discipline_respect_for_opponents",
+            "name": "Respect for Opponents"
+          },
+          {
+            "key": "discipline_respect_for_officials",
+            "name": "Respect for Officials"
+          },
+          {
+            "key": "discipline_personal_responsibility",
+            "name": "Personal Responsibility"
+          },
+          {
+            "key": "discipline_commitment",
+            "name": "Commitment"
+          }
+        ]
+      },
+      {
+        "key": "teamwork",
+        "name": "Teamwork & Social Behaviour",
+        "weight": 10,
+        "skills": [
+          {
+            "key": "teamwork_vocal_command",
+            "name": "Teamwork"
+          },
+          {
+            "key": "teamwork_organising_the_defence",
+            "name": "Communication"
+          },
+          {
+            "key": "teamwork_clear_and_timely_instructions",
+            "name": "Cooperation"
+          },
+          {
+            "key": "teamwork_leadership",
+            "name": "Leadership"
+          },
+          {
+            "key": "teamwork_cooperation",
+            "name": "Sportsmanship"
+          },
+          {
+            "key": "skill_3",
+            "name": "Emotional Control"
+          },
+          {
+            "key": "skill_4",
+            "name": "Encouragement"
+          },
+          {
+            "key": "skill_5",
+            "name": "Team Spirit"
+          }
+        ]
+      },
+      {
+        "key": "mindset",
+        "name": "Learning & Development Mindset",
+        "weight": 10,
+        "skills": [
+          {
+            "key": "mindset_coachability",
+            "name": "Coachability"
+          },
+          {
+            "key": "mindset_improvement",
+            "name": "Improvement"
+          },
+          {
+            "key": "mindset_self_reflection",
+            "name": "Self-Reflection"
+          },
+          {
+            "key": "mindset_initiative",
+            "name": "Initiative"
+          },
+          {
+            "key": "mindset_goal_setting",
+            "name": "Goal Setting"
+          },
+          {
+            "key": "mindset_independence",
+            "name": "Independence"
+          }
+        ]
+      }
     ]
   }
 };
