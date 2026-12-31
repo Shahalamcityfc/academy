@@ -7,6 +7,9 @@
 <link rel="apple-touch-icon" href="favicon.png">
 <!--
   Parent Report Portal v2.1.0 (2026-12-01) — production release.
+  - v2.3.0 (2026-12-31): the age-group list is read from the app config document (config.groups) instead of a
+    hardcoded array, so a category the admin adds in the main app shows up here too — in the IC search, the
+    sibling picker and the report card — without redeploying this file. U16 Girls ships as the sixth group.
   - v2.1.0 (2026-12-01): light / dark dual mode. An iOS-style sun/moon switch (top right) flips the theme; the choice is
     saved in localStorage and, with no saved choice, follows the phone's own light/dark setting (prefers-color-scheme) —
     set before paint so a light phone does not flash dark first. All colours come from CSS variables; brand maroon/gold
@@ -242,11 +245,37 @@ function resolveEnv() {
 const ENV = resolveEnv();
 const ROOT = ENV === 'prod' ? 'saca' : 'saca_stg';
 
-const AGE_GROUPS = ['U8', 'U10', 'U12', 'U14', 'U16', 'U16G'];
-// Must stay in step with index.html: the IC lookup walks AGE_GROUPS, so a key missing here means a
-// U16 Girls parent is told "no child found".
-const GROUP_LABELS = { U16G: 'U16 Girls' };
-function groupLabel(g) { return GROUP_LABELS[g] || g; }
+// ---- Age groups ----
+// The admin manages the list in the main app (Players > Kumpulan) and it is saved under
+// <ROOT>/config.groups. This portal only reads it — lazily, on the first search of the session — so a new
+// category is available to parents the moment it is saved, without redeploying this file. If the read fails
+// the built-in list below is used, which always contains the group the app shipped with.
+const DEFAULT_GROUPS = [{ key: 'U8', label: 'U8' }, { key: 'U10', label: 'U10' }, { key: 'U12', label: 'U12' }, { key: 'U14', label: 'U14' }, { key: 'U16', label: 'U16' }, { key: 'U16G', label: 'U16 Girls' }];
+let groupList = DEFAULT_GROUPS.map(g => ({ ...g }));
+let AGE_GROUPS = groupList.map(g => g.key);
+let groupsLoaded = false;
+
+function groupLabel(key) {
+  const hit = groupList.find(g => g.key === key);
+  return hit ? hit.label : (key || '');
+}
+
+async function loadGroups() {
+  if (groupsLoaded) return groupList;
+  try {
+    const doc = await db.collection(ROOT).doc('config').get();
+    const raw = doc.exists && Array.isArray(doc.data().groups) ? doc.data().groups : [];
+    const out = [];
+    for (const g of raw) {
+      const key = String((g && g.key) || '').trim().toUpperCase();
+      const label = String((g && g.label) || '').trim();
+      if (/^[A-Z][A-Z0-9]{1,7}$/.test(key) && label && !out.some(x => x.key === key)) out.push({ key, label });
+    }
+    if (out.length) { groupList = out; AGE_GROUPS = out.map(g => g.key); }
+    groupsLoaded = true;
+  } catch (e) { /* keep the built-in list; the search itself will report the real error */ }
+  return groupList;
+}
 const MONTH_NAMES = ['','January','February','March','April','May','June','July','August','September','October','November','December'];
 
 // ---- Light / dark theme ----
@@ -536,6 +565,7 @@ async function searchChild() {
   const btn = document.getElementById('searchBtn');
   btn.disabled = true;
   setMsg('searchMsg', 'info', 'Searching…');
+  await loadGroups();   // picks up a category admin added after this file was deployed
   try {
     // Load active players per group, match by digit-only IC. Only the matched child is ever shown.
     const matches = [];

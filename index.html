@@ -7,12 +7,17 @@
 <link rel="apple-touch-icon" href="favicon.png">
 <!--
   v2.3.0 (2026-12-31)
-  - New age category: U16 Girls. It is a group of its own in every picker (Players, Transfer, Attendance,
-    Reports, Assessment, Fees, coach login) and in the coach register, so the girls' roster, attendance, fees
-    and report cards stay separate from the U16 boys. The Firestore key is 'U16G' — it is part of the
-    attendance/assessment document IDs, so it stays short — and everywhere a person reads the group it goes
-    through groupLabel(). Nothing moves: the existing groups behave exactly as before and 'U16G' simply
-    starts as an empty roster.
+  - Age categories are admin-manageable, not hardcoded. The Players tab has a "Kumpulan (Age Groups)" panel: add
+    a group, rename it or remove one, press Save Groups. Stored in the config document (config.groups) as
+    [{key,label}] and read by every picker, the coach register, the By Age table, the reports, the report cards
+    AND the parent portal - so the next intake needs no deploy. U16 Girls is simply the sixth entry in that
+    list, and 'U16G' stays the Firestore key because it is part of the attendance/assessment document IDs.
+  - Each group has a NAME (free text, shown to people) and a CODE (the collection ID, fixed once created and
+    shown read-only). The code is auto-derived from the name - U18 Girls becomes U18G - and validated to
+    letters/digits only.
+  - A group that still has players, attendance, assessments or payment records cannot be deleted: the app
+    counts them and says what is blocking it, because those records would have nowhere to be shown. With no
+    config saved, the app falls back to the list it shipped with.
   - Yuran (fees) are now admin-editable. Fees > "Kadar Yuran (Fee Rates)" holds the whole rate list: add,
     remove or re-type any amount (RM + number, or Scholarship for RM0), press Save Rates, and every player
     fee dropdown in the app follows. The list lives in the config document (config.feeOptions), so a price
@@ -438,6 +443,23 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
         <button class="btn-primary" onclick="transferSelectedPlayers()">Transfer Selected Players</button>
       </div>
 
+      <div id="groupBox" style="margin:18px 0;padding:14px;border:1px solid var(--border);border-radius:8px;">
+        <h4 style="margin-bottom:4px;">Kumpulan (Age Groups)</h4>
+        <p style="color:var(--gray);font-size:12px;margin-bottom:10px;">Tambah, buang atau tukar nama kumpulan sendiri — tak perlu sentuh kod. <b>Nama</b> = yang semua orang nampak. <b>Kod</b> = nama fail dalam rekod, jadi dia tak boleh ditukar bila dah ada data.</p>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:4px;color:var(--gray);font-size:11px;letter-spacing:.5px;">
+          <span style="flex:1;min-width:150px;">NAMA KUMPULAN</span><span style="flex:0 0 90px;text-align:center;">KOD</span><span style="width:64px;"></span>
+        </div>
+        <div id="groupRows"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;">
+          <input type="text" id="newGroupLabel" placeholder="Nama kumpulan baru, contoh U18 Girls" maxlength="24" style="flex:1;min-width:200px;margin:0;">
+          <button class="btn-secondary" onclick="addGroup()">+ Tambah</button>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;">
+          <button class="btn-success" onclick="saveGroups()">Save Groups</button>
+          <span id="groupStatus" style="color:var(--gray);font-size:12px;"></span>
+        </div>
+        <p style="color:var(--gray);font-size:12px;margin-top:8px;">Kumpulan yang masih ada player, kehadiran, penilaian atau bayaran <b>tak boleh dibuang</b> — rekod itu akan hilang dari paparan. Pindahkan player dulu guna <b>Transfer Selected Players</b>.</p>
+      </div>
       <hr style="margin:20px 0;">
       <button class="btn-danger" onclick="resetAgeGroupData()">Reset <span id="resetGroupLabel">U8</span> Player List</button>
       <p style="color:var(--gray);font-size:12px;margin-top:5px;">Removes all players in the selected age group. Requires admin password.</p>
@@ -715,10 +737,76 @@ let isAdmin = false;
 let currentCoach = null;
 let attendanceState = {};
 
-const AGE_GROUPS = ['U8', 'U10', 'U12', 'U14', 'U16', 'U16G'];
-// Firestore collection + document IDs use the short key; anything a person reads goes through this map.
-const GROUP_LABELS = { U16G: 'U16 Girls' };
-function groupLabel(g) { return GROUP_LABELS[g] || g; }
+// ---- Age groups ----
+// The group list is data, not code: admin manages it in Players > Kumpulan (Age Groups) and it is saved
+// under <ROOT>/config.groups as [{key,label}], so a brand new category needs no deploy. 'key' is the
+// Firestore collection ID and part of every attendance/assessment/fee document ID, so it can never be
+// renamed once the group has records — 'label' is free text and is what every picker, table, report and
+// report card shows. DEFAULT_GROUPS keeps the app working on a root that was never configured.
+const DEFAULT_GROUPS = [{ key: 'U8', label: 'U8' }, { key: 'U10', label: 'U10' }, { key: 'U12', label: 'U12' }, { key: 'U14', label: 'U14' }, { key: 'U16', label: 'U16' }, { key: 'U16G', label: 'U16 Girls' }];
+const GROUP_SELECTS = ['coachAgeGroupSelect', 'adminAgeGroup', 'transferTargetGroup', 'adminAttAgeGroup',
+  'reportAgeGroup', 'assessGroup', 'feeAgeGroup'];
+let groupList = DEFAULT_GROUPS.map(g => ({ ...g }));
+let AGE_GROUPS = groupList.map(g => g.key);
+
+function groupLabel(key) {
+  const hit = groupList.find(g => g.key === key);
+  return hit ? hit.label : (key || '');
+}
+
+// A key has to survive being pasted into a document ID: starts with a letter, uppercase, letters/digits only.
+function isGroupKey(k) { return /^[A-Z][A-Z0-9]{1,7}$/.test(k); }
+
+// "U18 Girls" -> U18G, "U16 Boys" -> U16B, "AKADEMI" -> AKADEMI: the first word is the base and each word
+// after it contributes one letter, so the code stays short enough to sit inside a document ID readably.
+function keyFromLabel(label) {
+  const words = String(label).trim().toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  if (!words.length) return '';
+  const k = words[0].slice(0, 8) + words.slice(1).map(w => w[0]).join('').slice(0, 2);
+  return isGroupKey(k) ? k : '';
+}
+
+function setGroups(list) {
+  groupList = list;
+  AGE_GROUPS = list.map(g => g.key);
+  renderGroupPickers();
+}
+
+// Anything that fails validation is dropped rather than trusted, so a hand-edited config can never
+// hand the app a group the pickers cannot render.
+function cleanGroups(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  for (const g of raw) {
+    if (!g || typeof g !== 'object') continue;
+    const key = String(g.key || '').trim().toUpperCase();
+    const label = String(g.label || '').trim().slice(0, 24);
+    if (!isGroupKey(key) || !label || out.some(x => x.key === key)) continue;
+    out.push({ key, label });
+  }
+  return out.length ? out : null;
+}
+
+async function loadGroups() {
+  let saved = null;
+  try {
+    const doc = await db.collection(ROOT).doc('config').get();
+    saved = doc.exists ? cleanGroups(doc.data().groups) : null;
+  } catch (e) { saved = null; }
+  setGroups(saved || DEFAULT_GROUPS.map(g => ({ ...g })));
+  return groupList;
+}
+
+function renderGroupPickers() {
+  for (const id of GROUP_SELECTS) {
+    const sel = document.getElementById(id);
+    if (!sel) continue;
+    const keep = sel.value;
+    sel.innerHTML = groupList.map(g => `<option value="${esc(g.key)}">${esc(g.label)}</option>`).join('');
+    if (groupList.some(g => g.key === keep)) sel.value = keep;
+  }
+  renderGroupRows();
+}
 
 // ---- Fee rates ----
 // The rate list is data, not code: admin edits it in Fees > Kadar Yuran and it is saved under
@@ -785,6 +873,7 @@ if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEven
 });
 
 async function init() {
+  await loadGroups();
   await loadFeeOptions();
   const badge = document.getElementById('envBadge');
   if (badge) {
@@ -908,6 +997,7 @@ async function adminLogin() {
     document.getElementById('loginView').classList.add('hidden');
     document.getElementById('adminView').classList.remove('hidden');
     syncTopActions();
+    await loadGroups();
     await loadFeeOptions();
     loadAdminPlayers();
   } else {
@@ -948,6 +1038,7 @@ function showAdminTab(tab) {
 
   if (tab === 'players') {
     document.getElementById('adminPlayers').classList.remove('hidden');
+    renderGroupRows();
     loadAdminPlayers();
   } else if (tab === 'byAge') {
     document.getElementById('adminByAge').classList.remove('hidden');
@@ -3331,6 +3422,97 @@ async function saveFeePayments() {
   await batch.commit();
   alert('Payment status saved!');
   loadFeeList();
+}
+
+// ---- Group editor (Players tab) ----
+// Like the fee rates: the rows on screen are the working copy and Firestore only changes on Save Groups,
+// so a half-typed list never reaches the pickers.
+const GROUP_RECORD_NAMES = { players: 'player', attendance: 'rekod kehadiran', assessments: 'penilaian', payments: 'rekod bayaran' };
+
+function readGroupInputs() {
+  return [...document.querySelectorAll('#groupRows .group-row')].map(row => ({
+    label: row.querySelector('.group-label').value.trim(),
+    key: row.querySelector('.group-key').textContent.trim().toUpperCase(),
+  }));
+}
+
+function renderGroupRows() {
+  const box = document.getElementById('groupRows');
+  if (!box) return;
+  box.innerHTML = '';
+  groupList.forEach((g, i) => {
+    const row = document.createElement('div');
+    row.className = 'group-row';
+    row.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:6px;';
+    row.innerHTML = `<input type="text" class="group-label" value="${esc(g.label)}" maxlength="24" placeholder="Nama kumpulan" style="flex:1;min-width:150px;margin:0;">
+      <span class="group-key" style="flex:0 0 90px;text-align:center;font-weight:700;color:var(--gold);">${esc(g.key)}</span>
+      <button class="btn-danger" style="font-size:12px;padding:4px 10px;margin:0;" onclick="removeGroup(${i})">Buang</button>`;
+    box.appendChild(row);
+  });
+}
+
+function addGroup() {
+  const el = document.getElementById('newGroupLabel');
+  const label = el.value.trim();
+  if (!label) { alert('Taip nama kumpulan dulu, contoh "U18 Girls".'); return; }
+  const key = keyFromLabel(label);
+  if (!key) { alert('Nama tu tak boleh jadi kod rekod. Guna huruf dan nombor, contoh "U18 Girls" atau "AKADEMI".'); return; }
+  const cur = readGroupInputs();
+  if (cur.some(g => g.key === key)) {
+    alert('Kod ' + key + ' sudah ada dalam senarai. Tukar nama sikit, contoh "U18 Girls".');
+    return;
+  }
+  cur.push({ key, label });
+  setGroups(cur);
+  el.value = '';
+  document.getElementById('groupStatus').textContent = 'Ditambah — tekan Save Groups untuk simpan.';
+}
+
+// Deleting a group only hides it: the attendance, assessment and fee documents that name it would stay
+// behind with nowhere to be read, so a group with any record left in it cannot be removed.
+async function groupRecordCount(key) {
+  const [players, att, ass, pay] = await Promise.all([
+    db.collection(ROOT).doc('players').collection(key).get(),
+    db.collection(ROOT).doc('attendanceRecords').collection('records').where('group', '==', key).get(),
+    db.collection(ROOT).doc('assessments').collection('records').where('group', '==', key).get(),
+    db.collection(ROOT).doc('feePayments').collection('records').where('group', '==', key).get(),
+  ]);
+  return { players: players.size, attendance: att.size, assessments: ass.size, payments: pay.size };
+}
+
+async function removeGroup(i) {
+  const cur = readGroupInputs();
+  const g = cur[i];
+  if (!g) return;
+  if (cur.length <= 1) { alert('Sekurang-kurangnya satu kumpulan diperlukan.'); return; }
+  const status = document.getElementById('groupStatus');
+  status.textContent = 'Semak rekod ' + g.label + '…';
+  const counts = await groupRecordCount(g.key);
+  const stuck = Object.keys(counts).filter(k => counts[k] > 0);
+  if (stuck.length) {
+    status.textContent = '';
+    alert('Tak boleh buang ' + g.label + ' — masih ada rekod:\n' +
+      stuck.map(k => '· ' + GROUP_RECORD_NAMES[k] + ': ' + counts[k]).join('\n') +
+      '\n\nKeluarkan player / padamkan rekod tu dulu, baru buang kumpulannya.');
+    return;
+  }
+  cur.splice(i, 1);
+  setGroups(cur);
+  status.textContent = g.label + ' dibuang dari senarai — tekan Save Groups untuk simpan.';
+}
+
+async function saveGroups() {
+  const rows = readGroupInputs();
+  const list = cleanGroups(rows);
+  const status = document.getElementById('groupStatus');
+  if (!list || list.length !== rows.length) {
+    alert('Ada baris tak lengkap: setiap kumpulan perlu nama (tak kosong) dan kod huruf besar yang tak kembar.');
+    return;
+  }
+  await db.collection(ROOT).doc('config').set({ groups: list }, { merge: true });
+  setGroups(list);
+  status.textContent = 'Tersimpan — ' + list.map(g => g.label).join(', ');
+  loadAdminPlayers();
 }
 
 // ---- Fee rate editor (Fees tab) ----
