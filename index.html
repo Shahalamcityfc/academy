@@ -6,6 +6,23 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="favicon.png">
 <!--
+  v2.3.0 (2026-12-31)
+  - New age category: U16 Girls. It is a group of its own in every picker (Players, Transfer, Attendance,
+    Reports, Assessment, Fees, coach login) and in the coach register, so the girls' roster, attendance, fees
+    and report cards stay separate from the U16 boys. The Firestore key is 'U16G' — it is part of the
+    attendance/assessment document IDs, so it stays short — and everywhere a person reads the group it goes
+    through groupLabel(). Nothing moves: the existing groups behave exactly as before and 'U16G' simply
+    starts as an empty roster.
+  - Yuran (fees) are now admin-editable. Fees > "Kadar Yuran (Fee Rates)" holds the whole rate list: add,
+    remove or re-type any amount (RM + number, or Scholarship for RM0), press Save Rates, and every player
+    fee dropdown in the app follows. The list lives in the config document (config.feeOptions), so a price
+    rise next year needs no code change. "Kenakan ke semua player" re-prices every ACTIVE player of one
+    group in one go and leaves past months' payment records untouched.
+  - Fixed: the monthly report only counted RM120 and RM80 as money collected, so any other rate that was
+    paid tallied as RM0. The total now reads the number out of the player's own rate label.
+  - Parent portal knows the new group too: an IC lookup finds a U16 Girls player and her report card reads
+    "U16 Girls" rather than the raw key.
+  ----------------------------------------------------------------------
   v2.2.0 (2026-12-01)  — promotes STG v1.20.0 + v1.21.0
   - Manage Players > Batch Add is now a real batch EDITOR ("Quick Edit All Players"). One line per player, columns
     Name / IC / Parent contact / Relation / Position. A name that already exists in the group is updated instead of
@@ -139,7 +156,7 @@
   - "View Details (Table)" toggle — Excel-style table view
   - "By Age" view — players grouped by actual age from IC (tab currently hidden)
 -->
-<title>Player Management - Shah Alam City Academy v2.2.0</title>
+<title>Player Management - Shah Alam City Academy v2.3.0</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 :root {
@@ -303,7 +320,7 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
       <h2>Player Management System</h2>
     </div>
   </div>
-  <p style="color:var(--gray);font-size:12px;margin-bottom:20px;">Version 2.2.0 <span id="envBadge"></span></p>
+  <p style="color:var(--gray);font-size:12px;margin-bottom:20px;">Version 2.3.0 <span id="envBadge"></span></p>
 
   <div id="loginView">
     <h3>Admin Login</h3>
@@ -317,6 +334,7 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
       <option value="U12">U12</option>
       <option value="U14">U14</option>
       <option value="U16">U16</option>
+      <option value="U16G">U16 Girls</option>
     </select>
     <input type="password" id="coachCode" placeholder="Coach code" style="width:140px;" onkeydown="if(event.key==='Enter') coachLogin()">
     <button class="btn-primary" onclick="coachLogin()">Start</button>
@@ -341,6 +359,7 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
         <option value="U12">U12</option>
         <option value="U14">U14</option>
         <option value="U16">U16</option>
+        <option value="U16G">U16 Girls</option>
       </select>
       
       <div style="margin:15px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
@@ -413,6 +432,7 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
             <option value="U12">U12</option>
             <option value="U14">U14</option>
             <option value="U16">U16</option>
+            <option value="U16G">U16 Girls</option>
           </select>
         </label>
         <button class="btn-primary" onclick="transferSelectedPlayers()">Transfer Selected Players</button>
@@ -439,6 +459,7 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
         <option value="U12">U12</option>
         <option value="U14">U14</option>
         <option value="U16">U16</option>
+        <option value="U16G">U16 Girls</option>
       </select>
       <label style="margin-left:12px;font-size:13px;color:var(--muted-text);cursor:pointer;">
         <input type="checkbox" id="adminAttEdit" onchange="toggleAdminAttEdit()" style="width:auto;vertical-align:middle;"> Correct as admin
@@ -476,6 +497,7 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
           <option value="U12">U12</option>
           <option value="U14">U14</option>
           <option value="U16">U16</option>
+          <option value="U16G">U16 Girls</option>
         </select>
         <button class="btn-primary" onclick="generateReport()">Generate Report</button>
         <div id="reportExportBar" class="hidden" style="margin-top:15px;">
@@ -500,6 +522,7 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
             <option value="U12">U12</option>
             <option value="U14">U14</option>
             <option value="U16">U16</option>
+            <option value="U16G">U16 Girls</option>
           </select>
           <select id="assessYear"></select>
           <select id="assessMonth">
@@ -560,6 +583,7 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
         <option value="U12">U12</option>
         <option value="U14">U14</option>
         <option value="U16">U16</option>
+        <option value="U16G">U16 Girls</option>
       </select>
       <select id="feeMonth">
         <option value="01">January</option>
@@ -580,6 +604,23 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
       <button class="btn-secondary" onclick="copyPaymentListWhatsApp()">📋 Copy Payment List (WhatsApp)</button>
       <span id="copyPayStatus" style="color:var(--gray);font-size:12px;margin-left:6px;"></span>
       <p style="color:var(--gray);font-size:12px;margin:8px 0 0;">Salin senarai bayaran <b>SEMUA kumpulan</b> untuk bulan terpilih, disusun ikut umur (TAHUN) — yang dah bayar ada ✅, yang belum kosong. Paste terus kat group WhatsApp.</p>
+      <div id="feeRatesBox" style="margin:14px 0;padding:14px;border:1px solid var(--border);border-radius:8px;">
+        <h4 style="margin-bottom:4px;">Kadar Yuran (Fee Rates)</h4>
+        <p style="color:var(--gray);font-size:12px;margin-bottom:10px;">Senarai harga yang muncul kat dropdown player. Tambah, buang atau tukar nombor sendiri — tak perlu sentuh kod. Guna format <b>RM</b> + nombor (contoh RM130), atau <b>Scholarship</b> untuk RM0.</p>
+        <div id="feeRateRows"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;">
+          <button class="btn-secondary" onclick="addFeeRate()">+ Tambah kadar</button>
+          <button class="btn-success" onclick="saveFeeRates()">Save Rates</button>
+          <span id="feeRateStatus" style="color:var(--gray);font-size:12px;"></span>
+        </div>
+        <hr style="margin:16px 0;border:0;border-top:1px solid var(--border);">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <select id="applyFeeRate" style="margin:0;"></select>
+          <button class="btn-primary" onclick="applyFeeRateToAll()">Kenakan ke semua player</button>
+          <span id="applyFeeStatus" style="color:var(--gray);font-size:12px;"></span>
+        </div>
+        <p style="color:var(--gray);font-size:12px;margin-top:6px;">Set yuran semua player aktif dalam kumpulan yang dipilih di atas sekali. Rekod bayaran bulan lama <b>tak berubah</b> — hanya yuran semasa player.</p>
+      </div>
       <div id="feeList"></div>
       <div id="feeSaveBar" class="hidden" style="margin-top:15px;">
         <button class="btn-success" onclick="saveFeePayments()">Save Payment Status</button>
@@ -674,7 +715,39 @@ let isAdmin = false;
 let currentCoach = null;
 let attendanceState = {};
 
-const AGE_GROUPS = ['U8', 'U10', 'U12', 'U14', 'U16'];
+const AGE_GROUPS = ['U8', 'U10', 'U12', 'U14', 'U16', 'U16G'];
+// Firestore collection + document IDs use the short key; anything a person reads goes through this map.
+const GROUP_LABELS = { U16G: 'U16 Girls' };
+function groupLabel(g) { return GROUP_LABELS[g] || g; }
+
+// ---- Fee rates ----
+// The rate list is data, not code: admin edits it in Fees > Kadar Yuran and it is saved under
+// <ROOT>/config.feeOptions, so a price change next year needs no deploy. FEE_FALLBACK keeps the old
+// behaviour for a root that has never been configured. A rate is stored as its label ("RM130") and the
+// number is read back out of that label, so nothing has to be kept in sync.
+const FEE_FALLBACK = ['RM120', 'RM80', 'Scholarship'];
+let feeOptions = FEE_FALLBACK.slice();
+
+function feeValue(label) {
+  if (!label || label === 'Scholarship') return 0;
+  const n = parseInt(String(label).replace(/[^0-9]/g, ''), 10);
+  return isNaN(n) ? 0 : n;
+}
+
+function defaultFeeLabel() {
+  return feeOptions.find(o => o && o !== 'Scholarship') || 'RM120';
+}
+
+async function loadFeeOptions() {
+  try {
+    const doc = await db.collection(ROOT).doc('config').get();
+    const saved = doc.exists && Array.isArray(doc.data().feeOptions) ? doc.data().feeOptions.filter(Boolean) : [];
+    feeOptions = saved.length ? saved : FEE_FALLBACK.slice();
+  } catch (e) {
+    feeOptions = FEE_FALLBACK.slice();
+  }
+  return feeOptions;
+}
 
 // ---- Light / dark theme ----
 const THEME_KEY = 'sacaTheme';
@@ -711,7 +784,8 @@ if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEven
   if (s !== 'light' && s !== 'dark') applyTheme(e.matches ? 'dark' : 'light');
 });
 
-function init() {
+async function init() {
+  await loadFeeOptions();
   const badge = document.getElementById('envBadge');
   if (badge) {
     if (ENV === 'stg') {
@@ -803,7 +877,7 @@ async function coachRegister(force) {
 // The coach page header and the report card signature both read the name the admin
 // registered for this age group, so nobody has to type it in.
 async function setCoachHeader(group) {
-  document.getElementById('coachGroupDisplay').textContent = group;
+  document.getElementById('coachGroupDisplay').textContent = groupLabel(group);
   const reg = await coachRegister();
   document.getElementById('coachNameDisplay').textContent = reg[group] ? '  ·  ' + reg[group] : '  ·  coach not set';
 }
@@ -834,6 +908,7 @@ async function adminLogin() {
     document.getElementById('loginView').classList.add('hidden');
     document.getElementById('adminView').classList.remove('hidden');
     syncTopActions();
+    await loadFeeOptions();
     loadAdminPlayers();
   } else {
     alert('Wrong password!');
@@ -885,6 +960,7 @@ function showAdminTab(tab) {
     if (reportMode === 'card') openAssessPanel('admin');
   } else if (tab === 'fees') {
     document.getElementById('adminFees').classList.remove('hidden');
+    renderFeeRates();
   } else if (tab === 'assessment') {
     document.getElementById('adminAssessment').classList.remove('hidden');
     loadRubricViewer();
@@ -927,7 +1003,7 @@ let reportMode = 'general';
 
 async function loadAdminPlayers() {
   const group = document.getElementById('adminAgeGroup').value;
-  document.getElementById('resetGroupLabel').textContent = group;
+  document.getElementById('resetGroupLabel').textContent = groupLabel(group);
   const snapshot = await db.collection(ROOT).doc('players').collection(group).where('active', '==', true).get();
   
   feePending = {};
@@ -962,9 +1038,7 @@ async function loadAdminPlayers() {
       </label>
       <select id="fee_${doc.id}" style="margin:0;" data-original="${player.fee || ''}" onchange="onFeeSelectChange('${doc.id}', this)">
         <option value="">- Select fee -</option>
-        <option value="RM120" ${player.fee === 'RM120' ? 'selected' : ''}>RM120</option>
-        <option value="RM80" ${player.fee === 'RM80' ? 'selected' : ''}>RM80</option>
-        <option value="Scholarship" ${player.fee === 'Scholarship' ? 'selected' : ''}>Scholarship</option>
+        ${feeOptions.map(o => `<option value="${esc(o)}" ${player.fee === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}
       </select>
       <button class="btn-secondary" onclick="editPlayer('${group}', '${doc.id}')" style="margin:0 5px;font-size:12px;padding:6px 10px;">Edit</button>
       <button class="btn-success" onclick="savePlayerFee('${group}', '${doc.id}')" style="margin:0 5px;">Save</button>
@@ -1086,7 +1160,7 @@ async function bulkRemovePlayers() {
 
 async function resetAgeGroupData() {
   const group = document.getElementById('adminAgeGroup').value;
-  const pwd = prompt(`Enter admin password to reset ${group} player list:`);
+  const pwd = prompt(`Enter admin password to reset ${groupLabel(group)} player list:`);
   if (pwd === null) return;
 
   const doc = await db.collection(ROOT).doc('config').get();
@@ -1095,14 +1169,14 @@ async function resetAgeGroupData() {
     return;
   }
 
-  if (!confirm(`Remove ALL players in ${group}? Attendance history will be kept.`)) return;
+  if (!confirm(`Remove ALL players in ${groupLabel(group)}? Attendance history will be kept.`)) return;
 
   const snapshot = await db.collection(ROOT).doc('players').collection(group).where('active', '==', true).get();
   const batch = db.batch();
   snapshot.forEach(d => batch.update(d.ref, { active: false }));
   await batch.commit();
 
-  alert(`${snapshot.size} player(s) removed from ${group}.`);
+  alert(`${snapshot.size} player(s) removed from ${groupLabel(group)}.`);
   loadAdminPlayers();
 }
 
@@ -1390,7 +1464,7 @@ function ageFromIc(ic, currentYear) {
 }
 
 async function loadByAgeView() {
-  const ageGroups = ['U8', 'U10', 'U12', 'U14', 'U16'];
+  const ageGroups = AGE_GROUPS;   // By Age view must follow the same list, not a copy of it
   const currentYear = new Date().getFullYear();
   const allPlayers = [];
 
@@ -1463,7 +1537,7 @@ async function loadByAgeView() {
         <td>${contactDisplay}</td>
         <td>${player.position || '-'}</td>
         <td>${player.fee || '-'}</td>
-        <td>${player.ageGroup}</td>
+        <td>${groupLabel(player.ageGroup)}</td>
       `;
       tbody.appendChild(tr);
     });
@@ -2486,7 +2560,7 @@ function renderAssessForm(notes, focus, reco, editing, coachName) {
   const rubricLabel = assessMeta.rubricKey === 'gk' ? 'Goalkeeper' : 'Outfield';
   let html = `<div style="border:1px solid var(--line-strong);border-radius:8px;padding:16px;background:var(--panel-bg);">`;
   html += `<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px;">`;
-  html += `<div><b style="color:var(--white);font-size:1.1rem;">${esc(assessMeta.playerName)}</b> <span style="color:var(--gray);">· ${assessMeta.group} · ${assessMeta.monthKey} · ${rubricLabel} criteria</span>${editing ? ' <span style="color:var(--ok);font-size:12px;">· editing saved</span>' : ''}</div>`;
+  html += `<div><b style="color:var(--white);font-size:1.1rem;">${esc(assessMeta.playerName)}</b> <span style="color:var(--gray);">· ${groupLabel(assessMeta.group)} · ${assessMeta.monthKey} · ${rubricLabel} criteria</span>${editing ? ' <span style="color:var(--ok);font-size:12px;">· editing saved</span>' : ''}</div>`;
   html += `<div class="comp-box"><div class="big comp-big"></div><div class="band comp-band"></div></div>`;
   html += `</div>`;
   if (!assessMeta.positionSet) html += `<p style="color:var(--warn);font-size:12px;margin-bottom:10px;">⚠ Position not set for this player — using the Outfield criteria. Ask admin to set it in the Players tab if they are a goalkeeper.</p>`;
@@ -2506,7 +2580,7 @@ function renderAssessForm(notes, focus, reco, editing, coachName) {
   html += `<textarea class="assess-notes" placeholder="Strengths / observations" style="width:100%;min-height:60px;margin-bottom:8px;">${esc(notes)}</textarea>`;
   html += `<textarea class="assess-focus" placeholder="Focus area for next cycle" style="width:100%;min-height:48px;margin-bottom:8px;">${esc(focus)}</textarea>`;
   html += `<textarea class="assess-reco" placeholder="Recommendations" style="width:100%;min-height:48px;margin-bottom:12px;">${esc(reco)}</textarea>`;
-  html += `<div style="color:var(--gray);font-size:12px;margin-bottom:14px;">Report card signature: <b style="color:var(--muted-text);">${esc(coachName || 'Coach, Shah Alam City Academy')}</b>${coachName ? '' : ' <span style="color:var(--warn);">— set the coach name for ' + esc(assessMeta.group) + ' in the Coaches tab</span>'}</div>`;
+  html += `<div style="color:var(--gray);font-size:12px;margin-bottom:14px;">Report card signature: <b style="color:var(--muted-text);">${esc(coachName || 'Coach, Shah Alam City Academy')}</b>${coachName ? '' : ' <span style="color:var(--warn);">— set the coach name for ' + esc(groupLabel(assessMeta.group)) + ' in the Coaches tab</span>'}</div>`;
   html += `<div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;align-items:center;">`;
   html += `<button class="btn-secondary" onclick="copyLastAssess()">Copy last month</button>`;
   if (assessCtxName === 'admin') html += `<button class="btn-secondary" onclick="generateReportCard()">Download Report Card (PDF)</button>`;
@@ -2656,7 +2730,7 @@ async function drawReportCard(doc, card) {
   doc.setTextColor(...GOLD); doc.setFontSize(11);
   doc.text('Player Assessment Report', M + 92, 58);
   doc.setTextColor(235, 220, 220); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-  doc.text(`${monthName} ${year}  ·  ${assessMeta.group}`, M + 92, 76);
+  doc.text(`${monthName} ${year}  ·  ${groupLabel(assessMeta.group)}`, M + 92, 76);
 
   // Player identity + profile grid
   y = 128;
@@ -2664,7 +2738,7 @@ async function drawReportCard(doc, card) {
   doc.text(player.name || assessMeta.playerName, M, y); y += 12;
 
   const rubricName = assessMeta.rubricKey === 'gk' ? 'Goalkeeper' : 'Outfield';
-  const profile = [['Team', assessMeta.group], ['Position', assessMeta.position || rubricName], ['Age', age === null ? '—' : String(age)],
+  const profile = [['Team', groupLabel(assessMeta.group)], ['Position', assessMeta.position || rubricName], ['Age', age === null ? '—' : String(age)],
     ['Criteria', rubricName], ['Coach', coachName || '—'], ['Cycle', `${monthName} ${year}`]];
   const boxH = 64, colW = CW / 3;
   doc.setFillColor(248, 246, 242); doc.setDrawColor(...LINE); doc.roundedRect(M, y, CW, boxH, 5, 5, 'FD');
@@ -2834,11 +2908,11 @@ async function downloadAllReportCards() {
     const waiting = players.filter(p => !saved[p.id]).map(p => p.name);
     if (!targets.length) {
       status.textContent = '';
-      alert(`Nobody in ${group} has a saved assessment for ${monthKey} yet, so there is nothing to download.` +
+      alert(`Nobody in ${groupLabel(group)} has a saved assessment for ${monthKey} yet, so there is nothing to download.` +
         (waiting.length ? `\n\nNot yet assessed: ${waiting.join(', ')}` : ''));
       return;
     }
-    if (!confirm(`Download ${targets.length} report card${targets.length > 1 ? 's' : ''} for ${group} · ${monthKey}?\n\n` +
+    if (!confirm(`Download ${targets.length} report card${targets.length > 1 ? 's' : ''} for ${groupLabel(group)} · ${monthKey}?\n\n` +
       `One PDF per player, bundled into a single .zip — files stay separate, so each parent still receives only their own child's card.` +
       (waiting.length ? `\n${waiting.length} player(s) without an assessment will be skipped.` : ''))) return;
 
@@ -2893,7 +2967,7 @@ async function loadCoachRegister() {
   const reg = snap.exists ? snap.data() : {};
   document.getElementById('coachRegisterList').innerHTML = AGE_GROUPS.map(g => `
     <div class="player-row">
-      <span class="player-name">${g}</span>
+      <span class="player-name">${groupLabel(g)}</span>
       <input type="text" data-coachgroup="${g}" value="${esc(reg[g] || '')}" placeholder="Coach name" style="flex:1;min-width:180px;">
     </div>`).join('');
   refreshCoachCodeStatus();
@@ -3035,15 +3109,14 @@ async function generateReport() {
   let totalPaid = 0;
   players.forEach(p => {
     if (p.fee === 'Scholarship' || payMap[p.id] === true) {
-      if (p.fee === 'RM120') totalPaid += 120;
-      else if (p.fee === 'RM80') totalPaid += 80;
+      totalPaid += feeValue(p.fee);
     }
   });
   
   reportRows = rows;
   reportMeta = { month: month, year: year, group: group };
   reportTotalPaid = totalPaid;
-  reportHeader = `<h4>Report ${month}/${year} - ${group}</h4>`;
+  reportHeader = `<h4>Report ${month}/${year} - ${groupLabel(group)}</h4>`;
   reportSort = { col: -1, dir: 1 };
   document.getElementById('reportExportBar').classList.remove('hidden');
   setReportAudience('parents');
@@ -3131,7 +3204,7 @@ function exportReportExcel() {
   const mgmt = reportAudience === 'management';
   const headers = ['Name', 'Present', 'Absent', 'Attendance %', 'Fee Status', 'Absent Dates'];
   const data = [
-    [`Report ${m.month}/${m.year} - ${m.group}${mgmt ? ' (Management)' : ''}`],
+    [`Report ${m.month}/${m.year} - ${groupLabel(m.group)}${mgmt ? ' (Management)' : ''}`],
     [],
     headers,
     ...getSortedReportRows().map(r => [r.name, r.hadir, r.tidak, `${r.pct}%`, formatFeeText(r), r.absentDates])
@@ -3152,7 +3225,7 @@ function exportReportPDF() {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
   doc.setFontSize(14);
-  doc.text(`Shah Alam City Academy - Report ${m.month}/${m.year} - ${m.group}${mgmt ? ' (Management)' : ''}`, 40, 40);
+  doc.text(`Shah Alam City Academy - Report ${m.month}/${m.year} - ${groupLabel(m.group)}${mgmt ? ' (Management)' : ''}`, 40, 40);
   const headers = ['Name', 'Present', 'Absent', 'Attendance %', 'Fee Status', 'Absent Dates'];
   const body = getSortedReportRows().map(r => [r.name, r.hadir, r.tidak, `${r.pct}%`, formatFeeText(r), r.absentDates]);
   const config = {
@@ -3217,7 +3290,7 @@ async function loadFeeList() {
     
     const nameSpan = `<span class="player-name" style="flex:1;min-width:150px;">${player.name} <small style="color:var(--gray);">(${isScholarship ? 'Scholarship' : (player.fee || 'fee not set')})</small></span>`;
     const receiptBtn = paid
-      ? `<button class="btn-secondary" style="font-size:12px;padding:6px 12px;white-space:nowrap;" onclick="generateReceipt('${doc.id}','${player.name.replace(/'/g, "\\'")}','${isScholarship ? 'RM0' : (player.fee || 'RM120')}','${group}','${month}','${year}')">Receipt</button>`
+      ? `<button class="btn-secondary" style="font-size:12px;padding:6px 12px;white-space:nowrap;" onclick="generateReceipt('${doc.id}','${player.name.replace(/'/g, "\\'")}','${isScholarship ? 'RM0' : (player.fee || defaultFeeLabel())}','${group}','${month}','${year}')">Receipt</button>`
       : `<span style="display:inline-block;width:72px;"></span>`;
     
     if (isScholarship) {
@@ -3257,6 +3330,83 @@ async function saveFeePayments() {
   
   await batch.commit();
   alert('Payment status saved!');
+  loadFeeList();
+}
+
+// ---- Fee rate editor (Fees tab) ----
+// The inputs are the working copy; feeOptions only changes on Save, so a half-typed list never reaches the dropdowns.
+function readFeeRateInputs() {
+  return [...document.querySelectorAll('.fee-rate-input')].map(i => i.value.trim()).filter(Boolean);
+}
+
+function renderFeeRates() {
+  const box = document.getElementById('feeRateRows');
+  if (!box) return;
+  box.innerHTML = '';
+  feeOptions.forEach((label, i) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:6px;';
+    row.innerHTML = `<input type="text" class="fee-rate-input" value="${esc(label)}" placeholder="RM130" style="flex:0 0 180px;margin:0;">
+      <span style="color:var(--gray);font-size:12px;">${esc(label)} = RM${feeValue(label)}</span>
+      <button class="btn-danger" style="font-size:12px;padding:4px 10px;margin:0;" onclick="removeFeeRate(${i})">Buang</button>`;
+    box.appendChild(row);
+  });
+  const sel = document.getElementById('applyFeeRate');
+  if (sel) sel.innerHTML = feeOptions.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+}
+
+function addFeeRate() {
+  const cur = readFeeRateInputs();
+  cur.push('');
+  feeOptions = cur;
+  renderFeeRates();
+  const inputs = document.querySelectorAll('.fee-rate-input');
+  if (inputs.length) inputs[inputs.length - 1].focus();
+}
+
+function removeFeeRate(i) {
+  const cur = readFeeRateInputs();
+  cur.splice(i, 1);
+  feeOptions = cur.length ? cur : FEE_FALLBACK.slice();
+  renderFeeRates();
+}
+
+async function saveFeeRates() {
+  const list = readFeeRateInputs();
+  if (!list.length) {
+    alert('Sekurang-kurangnya satu kadar diperlukan.');
+    return;
+  }
+  const bad = list.filter(l => l !== 'Scholarship' && !/^RM\s?\d+(\.\d{1,2})?$/i.test(l));
+  if (bad.length) {
+    alert('Format tak sah: ' + bad.join(', ') + '\nGuna RM + nombor (contoh RM130) atau "Scholarship".');
+    return;
+  }
+  const uniq = [...new Set(list)];
+  await db.collection(ROOT).doc('config').set({ feeOptions: uniq }, { merge: true });
+  feeOptions = uniq;
+  renderFeeRates();
+  document.getElementById('feeRateStatus').textContent = 'Tersimpan — ' + uniq.join(', ');
+}
+
+async function applyFeeRateToAll() {
+  const group = document.getElementById('feeAgeGroup').value;
+  const rate = document.getElementById('applyFeeRate').value;
+  if (!rate) return;
+  if (!confirm('Tukar yuran SEMUA player aktif ' + groupLabel(group) + ' kepada ' + rate + '? Rekod bayaran bulan lama tidak berubah.')) return;
+
+  const snap = await db.collection(ROOT).doc('players').collection(group).where('active', '==', true).get();
+  const batch = db.batch();
+  let changed = 0;
+  snap.forEach(d => {
+    if ((d.data().fee || '') !== rate) { batch.update(d.ref, { fee: rate }); changed++; }
+  });
+  if (!changed) {
+    alert('Semua player ' + groupLabel(group) + ' sudah pakai ' + rate + '.');
+    return;
+  }
+  await batch.commit();
+  document.getElementById('applyFeeStatus').textContent = changed + ' player → ' + rate;
   loadFeeList();
 }
 
@@ -3325,7 +3475,7 @@ async function copyTextToClipboard(text) {
 
 function generateReceipt(playerId, playerName, feeLabel, group, month, year) {
   const cleanName = playerName.split('/')[0].trim();
-  const feeAmount = feeLabel === 'Scholarship' ? 0 : parseInt(feeLabel.replace('RM', '')) || 120;
+  const feeAmount = feeLabel === 'Scholarship' ? 0 : (feeValue(feeLabel) || feeValue(defaultFeeLabel()));
   const monthNames = ['','January','February','March','April','May','June','July','August','September','October','November','December'];
   const monthName = monthNames[parseInt(month)] || month;
   const today = new Date();
@@ -3382,7 +3532,7 @@ function generateReceipt(playerId, playerName, feeLabel, group, month, year) {
   doc.text(cleanName, 40, y); y += 16;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text(`Shah Alam City Academy - ${group}`, 40, y);
+  doc.text(`Shah Alam City Academy - ${groupLabel(group)}`, 40, y);
 
   // Invoice dates (right side)
   const rx = W - 40;

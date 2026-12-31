@@ -21,7 +21,7 @@
   - IC matching is by digit-only comparison (180612-10-5634 == 180612105634) so dashes don't matter.
   - Crest is rebuilt here by circular-cropping logo.jpg on a canvas (same-origin over https) so no giant base64 is duplicated.
 -->
-<title>Parent Report Portal - Shah Alam City Academy v2.1.0</title>
+<title>Parent Report Portal - Shah Alam City Academy v2.3.0</title>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 :root {
@@ -242,7 +242,11 @@ function resolveEnv() {
 const ENV = resolveEnv();
 const ROOT = ENV === 'prod' ? 'saca' : 'saca_stg';
 
-const AGE_GROUPS = ['U8', 'U10', 'U12', 'U14', 'U16'];
+const AGE_GROUPS = ['U8', 'U10', 'U12', 'U14', 'U16', 'U16G'];
+// Must stay in step with index.html: the IC lookup walks AGE_GROUPS, so a key missing here means a
+// U16 Girls parent is told "no child found".
+const GROUP_LABELS = { U16G: 'U16 Girls' };
+function groupLabel(g) { return GROUP_LABELS[g] || g; }
 const MONTH_NAMES = ['','January','February','March','April','May','June','July','August','September','October','November','December'];
 
 // ---- Light / dark theme ----
@@ -381,14 +385,14 @@ async function drawReportCard(doc, card) {
   doc.setTextColor(...GOLD); doc.setFontSize(11);
   doc.text('Player Assessment Report', M + 92, 58);
   doc.setTextColor(235, 220, 220); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-  doc.text(`${monthName} ${year}  ·  ${assessMeta.group}`, M + 92, 76);
+  doc.text(`${monthName} ${year}  ·  ${groupLabel(assessMeta.group)}`, M + 92, 76);
 
   y = 128;
   doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(17);
   doc.text(player.name || assessMeta.playerName, M, y); y += 12;
 
   const rubricName = assessMeta.rubricKey === 'gk' ? 'Goalkeeper' : 'Outfield';
-  const profile = [['Team', assessMeta.group], ['Position', assessMeta.position || rubricName], ['Age', age === null ? '—' : String(age)],
+  const profile = [['Team', groupLabel(assessMeta.group)], ['Position', assessMeta.position || rubricName], ['Age', age === null ? '—' : String(age)],
     ['Criteria', rubricName], ['Coach', coachName || '—'], ['Cycle', `${monthName} ${year}`]];
   const boxH = 64, colW = CW / 3;
   doc.setFillColor(248, 246, 242); doc.setDrawColor(...LINE); doc.roundedRect(M, y, CW, boxH, 5, 5, 'FD');
@@ -551,7 +555,7 @@ async function searchChild() {
     const list = document.getElementById('matchList');
     matches.forEach(m => {
       const b = document.createElement('button');
-      b.textContent = `${m.name} · ${m.group}`;
+      b.textContent = `${m.name} · ${groupLabel(m.group)}`;
       b.onclick = () => openChild(m);
       list.appendChild(b);
     });
@@ -571,7 +575,7 @@ async function openChild(child) {
   document.getElementById('rvName').textContent = child.name;
   const pos = child.position || 'Outfield';
   document.getElementById('rvBadges').innerHTML =
-    `<span class="pill">${child.group}</span>` +
+    `<span class="pill">${groupLabel(child.group)}</span>` +
     `<span class="pill">${pos === 'GK' ? 'GK' : 'Outfield'}</span>` +
     (age !== null ? `<span class="pill">Age ${age}</span>` : '');
   document.getElementById('rvMeta').textContent = `IC No.: ${child.ic || '—'}`;
