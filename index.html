@@ -36,6 +36,10 @@
   - Settings tab wording: one language (English, like the rest of the app) and professional sentences —
     Age Groups, Fee Rates, Access & Security, Danger Zone, plus the alerts and status lines those buttons
     raise. The admin tab strip also fits on one row on a desktop instead of dropping Settings to a second.
+  - No Malay sentence is left in the interface: the Fees helper line and the status lines the "Copy Payment List
+    (WhatsApp)" button prints are English, the Players / By Age table headers read No. and Name instead of BIL and
+    Nama, and the theme switch says "Switch theme". The copied list keeps its age (TAHUN) buckets — parents already
+    read that format.
   ----------------------------------------------------------------------
   v2.2.0 (2026-12-01)  — promotes STG v1.20.0 + v1.21.0
   - Manage Players > Batch Add is now a real batch EDITOR ("Quick Edit All Players"). One line per player, columns
@@ -324,7 +328,7 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
 
 <div class="container">
   <div class="top-actions">
-    <button class="theme-switch" id="themeToggle" onclick="toggleTheme()" role="switch" aria-checked="false" aria-label="Tukar tema / switch theme"><span class="knob">🌙</span></button>
+    <button class="theme-switch" id="themeToggle" onclick="toggleTheme()" role="switch" aria-checked="false" aria-label="Switch theme"><span class="knob">🌙</span></button>
     <button class="btn-secondary hidden" id="topLogout" onclick="topLogout()">Logout</button>
   </div>
   <div class="brand-header">
@@ -415,8 +419,8 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
         <table style="min-width:600px;">
           <thead>
             <tr>
-              <th style="width:40px;">BIL</th>
-              <th>Nama</th>
+              <th style="width:40px;">No.</th>
+              <th>Name</th>
               <th>No IC</th>
               <th style="width:50px;">Age</th>
               <th>Contact Parents</th>
@@ -607,7 +611,7 @@ html[data-theme="dark"] .theme-switch .knob { left: 30px; }
       <button class="btn-primary" onclick="loadFeeList()">Load</button>
       <button class="btn-secondary" onclick="copyPaymentListWhatsApp()">📋 Copy Payment List (WhatsApp)</button>
       <span id="copyPayStatus" style="color:var(--gray);font-size:12px;margin-left:6px;"></span>
-      <p style="color:var(--gray);font-size:12px;margin:8px 0 0;">Salin senarai bayaran <b>SEMUA kumpulan</b> untuk bulan terpilih, disusun ikut umur (TAHUN) — yang dah bayar ada ✅, yang belum kosong. Paste terus kat group WhatsApp.</p>
+      <p style="color:var(--gray);font-size:12px;margin:8px 0 0;">Copies the payment list for <b>every group</b> in the month chosen above, arranged by age (TAHUN). Players who have paid carry a ✅, those who have not are left blank. Paste it straight into the parents&#39; WhatsApp group.</p>
       <div id="feeList"></div>
       <div id="feeSaveBar" class="hidden" style="margin-top:15px;">
         <button class="btn-success" onclick="saveFeePayments()">Save Payment Status</button>
@@ -1657,8 +1661,8 @@ async function loadByAgeView() {
     table.innerHTML = `
       <thead>
         <tr>
-          <th style="width:40px;">BIL</th>
-          <th>Nama</th>
+          <th style="width:40px;">No.</th>
+          <th>Name</th>
           <th>No IC</th>
           <th>Contact Parents</th>
           <th style="width:70px;">Position</th>
@@ -3685,16 +3689,16 @@ async function copyPaymentListWhatsApp() {
   const status = document.getElementById('copyPayStatus');
   const month = document.getElementById('feeMonth').value;
   const year = document.getElementById('feeYear').value;
-  if (!month || !year) { status.textContent = 'Pilih bulan & tahun dulu.'; return; }
-  status.textContent = 'Menjana…';
+  if (!month || !year) { status.textContent = 'Choose a month and year first.'; return; }
+  status.textContent = 'Building the list…';
   try {
     const { text, total, paidCount } = await buildPaymentListText(`${year}-${month}`);
     const ok = await copyTextToClipboard(text);
     status.textContent = ok
-      ? `✅ Disalin — ${total} pemain, ${paidCount} dah bayar. Paste kat group.`
-      : 'Copy gagal — browser tak bagi akses clipboard (cuba guna Chrome).';
+      ? `✅ Copied — ${total} players, ${paidCount} marked paid. Ready to paste into the group.`
+      : 'Copy failed — the browser blocked clipboard access. Try Chrome.';
     if (!ok) console.log(text);
-  } catch (e) { status.textContent = 'Ralat: ' + e.message; }
+  } catch (e) { status.textContent = 'Error: ' + e.message; }
 }
 
 async function copyTextToClipboard(text) {
